@@ -18,7 +18,7 @@ Designed to pair with `django-anymail`'s `amazon_ses` backend: `anymail` handles
 - Python 3.9+
 - Django 3.2+
 - PostgreSQL or SQLite (uses a partial unique constraint on `(sns_message_id, email)`)
-- `cryptography`, `httpx>=0.23`
+- `cryptography`, `requests>=2.25`
 
 ## Installation
 
@@ -27,14 +27,14 @@ Pin a git tag in your project:
 ```toml
 # pyproject.toml (uv / pip)
 dependencies = [
-    "django-ses-feedback @ git+https://github.com/MiKatre/django-ses-feedback.git@v0.1.0",
+    "django-ses-feedback @ git+https://github.com/MiKatre/django-ses-feedback.git@v0.2.0",
 ]
 ```
 
 ```toml
 # Pipfile
 [packages]
-django-ses-feedback = {git = "https://github.com/MiKatre/django-ses-feedback.git", ref = "v0.1.0"}
+django-ses-feedback = {git = "https://github.com/MiKatre/django-ses-feedback.git", ref = "v0.2.0"}
 ```
 
 ## Setup

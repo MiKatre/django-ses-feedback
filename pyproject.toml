@@ -4,14 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "django-ses-feedback"
-version = "0.1.0"
+version = "0.2.0"
 description = "Verified Amazon SNS webhook, suppression log, and signal for Amazon SES bounces and complaints in Django."
 readme = "README.md"
 requires-python = ">=3.9"
 dependencies = [
     "Django>=3.2",
     "cryptography",
-    "httpx>=0.23",
+    "requests>=2.25",
 ]
 
 [project.optional-dependencies]

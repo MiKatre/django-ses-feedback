@@ -6,7 +6,7 @@ import logging
 import re
 from urllib.parse import urlparse
 
-import httpx
+import requests
 from cryptography import x509
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes
@@ -139,15 +139,17 @@ def fetch_signing_certificate(cert_url):
         cache.delete(cache_key)
 
     try:
-        response = httpx.get(
+        response = requests.get(
             cert_url,
             timeout=SNS_HTTP_TIMEOUT,
-            follow_redirects=False,
+            allow_redirects=False,
         )
+        if 300 <= response.status_code < 400:
+            raise SNSVerificationError("SNS signing certificate URL redirected.")
         response.raise_for_status()
-    except httpx.InvalidURL as exc:
+    except requests.exceptions.InvalidURL as exc:
         raise SNSVerificationError("Invalid SigningCertURL.") from exc
-    except httpx.HTTPError as exc:
+    except requests.exceptions.RequestException as exc:
         logger.warning("Failed to fetch SNS signing certificate: %s", exc)
         raise SNSUnavailableError("Unable to fetch SNS signing certificate.") from exc
 
@@ -233,13 +235,15 @@ def confirm_subscription(subscribe_url):
         raise SNSVerificationError("Invalid SubscribeURL.")
 
     try:
-        response = httpx.get(
+        response = requests.get(
             subscribe_url,
             timeout=SNS_HTTP_TIMEOUT,
-            follow_redirects=False,
+            allow_redirects=False,
         )
-    except httpx.InvalidURL as exc:
+    except requests.exceptions.InvalidURL as exc:
         raise SNSVerificationError("Invalid SubscribeURL.") from exc
+    if 300 <= response.status_code < 400:
+        raise SNSVerificationError("SNS SubscribeURL redirected.")
     response.raise_for_status()
     logger.info(
         "Confirmed SNS subscription via %s (status %s)",

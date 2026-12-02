@@ -5,7 +5,7 @@ import logging
 from io import StringIO
 from unittest.mock import MagicMock, patch
 
-import httpx
+import requests
 import pytest
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
@@ -217,7 +217,7 @@ def complaint_body(
     }
 
 
-def mock_httpx_response(content, status_code=200):
+def mock_http_response(content, status_code=200):
     response = MagicMock()
     response.content = content
     response.status_code = status_code
@@ -254,7 +254,7 @@ def test_permanent_bounce_records_suppression_and_emits_signal(
     csrf_client = client.__class__(enforce_csrf_checks=True)
 
     with patch(
-        "django_ses_feedback.sns.httpx.get", return_value=mock_httpx_response(cert_pem)
+        "django_ses_feedback.sns.requests.get", return_value=mock_http_response(cert_pem)
     ) as get_mock:
         response = post_sns(csrf_client, payload)
 
@@ -291,7 +291,7 @@ def test_non_permanent_bounce_is_ignored(
     )
 
     with patch(
-        "django_ses_feedback.sns.httpx.get", return_value=mock_httpx_response(cert_pem)
+        "django_ses_feedback.sns.requests.get", return_value=mock_http_response(cert_pem)
     ):
         response = post_sns(client, payload)
 
@@ -312,7 +312,7 @@ def test_complaint_records_suppression_and_emits_signal(
     )
 
     with patch(
-        "django_ses_feedback.sns.httpx.get", return_value=mock_httpx_response(cert_pem)
+        "django_ses_feedback.sns.requests.get", return_value=mock_http_response(cert_pem)
     ):
         response = post_sns(client, payload)
 
@@ -337,7 +337,7 @@ def test_not_spam_complaint_is_ignored(client, rsa_keypair, captured_suppression
     )
 
     with patch(
-        "django_ses_feedback.sns.httpx.get", return_value=mock_httpx_response(cert_pem)
+        "django_ses_feedback.sns.requests.get", return_value=mock_http_response(cert_pem)
     ):
         response = post_sns(client, payload)
 
@@ -362,7 +362,7 @@ def test_configuration_set_event_type_and_multiple_recipients(
     )
 
     with patch(
-        "django_ses_feedback.sns.httpx.get", return_value=mock_httpx_response(cert_pem)
+        "django_ses_feedback.sns.requests.get", return_value=mock_http_response(cert_pem)
     ):
         response = post_sns(client, payload)
 
@@ -394,7 +394,7 @@ def test_delivery_notification_is_ignored(client, rsa_keypair, captured_suppress
     )
 
     with patch(
-        "django_ses_feedback.sns.httpx.get", return_value=mock_httpx_response(cert_pem)
+        "django_ses_feedback.sns.requests.get", return_value=mock_http_response(cert_pem)
     ):
         response = post_sns(client, payload)
 
@@ -415,7 +415,7 @@ def test_multiple_allowed_topic_arns(client, settings, rsa_keypair, captured_sup
     )
 
     with patch(
-        "django_ses_feedback.sns.httpx.get", return_value=mock_httpx_response(cert_pem)
+        "django_ses_feedback.sns.requests.get", return_value=mock_http_response(cert_pem)
     ):
         response = post_sns(client, payload)
 
@@ -432,7 +432,7 @@ def test_bad_signature_is_rejected(client, rsa_keypair, captured_suppressions):
     payload["Message"] = json.dumps(bounce_body(["tampered@example.com"]))
 
     with patch(
-        "django_ses_feedback.sns.httpx.get", return_value=mock_httpx_response(cert_pem)
+        "django_ses_feedback.sns.requests.get", return_value=mock_http_response(cert_pem)
     ):
         response = post_sns(client, payload)
 
@@ -450,7 +450,7 @@ def test_wrong_topic_arn_is_rejected_without_fetching_cert(client, rsa_keypair):
         topic_arn="arn:aws:sns:eu-west-1:999999999999:other-topic",
     )
 
-    with patch("django_ses_feedback.sns.httpx.get") as get_mock:
+    with patch("django_ses_feedback.sns.requests.get") as get_mock:
         response = post_sns(client, payload)
 
     assert response.status_code == 403
@@ -467,7 +467,7 @@ def test_empty_topic_arns_setting_rejects_requests(
     private_key, _ = rsa_keypair
     payload = make_notification(private_key, bounce_body(["reader@example.com"]))
 
-    with patch("django_ses_feedback.sns.httpx.get") as get_mock:
+    with patch("django_ses_feedback.sns.requests.get") as get_mock:
         response = post_sns(client, payload)
 
     assert response.status_code == 403
@@ -499,7 +499,7 @@ def test_non_aws_or_malformed_signing_cert_url_rejected_and_not_fetched(
         cert_url=bad_cert_url,
     )
 
-    with patch("django_ses_feedback.sns.httpx.get") as get_mock:
+    with patch("django_ses_feedback.sns.requests.get") as get_mock:
         response = post_sns(client, payload)
 
     assert response.status_code == 403
@@ -511,7 +511,7 @@ def test_wrong_or_empty_path_secret_returns_404(client, settings, rsa_keypair):
     private_key, _ = rsa_keypair
     payload = make_notification(private_key, bounce_body(["reader@example.com"]))
 
-    with patch("django_ses_feedback.sns.httpx.get") as get_mock:
+    with patch("django_ses_feedback.sns.requests.get") as get_mock:
         assert post_sns(client, payload, secret="wrong-secret").status_code == 404
         settings.SES_FEEDBACK_WEBHOOK_SECRET = ""
         assert post_sns(client, payload, secret=WEBHOOK_SECRET).status_code == 404
@@ -533,14 +533,14 @@ def test_subscription_confirmation_fetches_aws_subscribe_url(
 
     def fake_get(url, **kwargs):
         if url == CERT_URL:
-            return mock_httpx_response(cert_pem)
+            return mock_http_response(cert_pem)
         if url == SUBSCRIBE_URL:
-            return mock_httpx_response(b"<ConfirmSubscriptionResponse/>")
+            return mock_http_response(b"<ConfirmSubscriptionResponse/>")
         raise AssertionError(f"Unexpected URL fetched: {url}")
 
     with caplog.at_level(logging.INFO, logger="django_ses_feedback.sns"):
         with patch(
-            "django_ses_feedback.sns.httpx.get", side_effect=fake_get
+            "django_ses_feedback.sns.requests.get", side_effect=fake_get
         ) as get_mock:
             response = post_sns(client, payload)
 
@@ -570,10 +570,10 @@ def test_subscription_confirmation_rejects_non_aws_subscribe_url(
 
     def fake_get(url, **kwargs):
         if url == CERT_URL:
-            return mock_httpx_response(cert_pem)
+            return mock_http_response(cert_pem)
         raise AssertionError(f"SubscribeURL should not have been fetched: {url}")
 
-    with patch("django_ses_feedback.sns.httpx.get", side_effect=fake_get) as get_mock:
+    with patch("django_ses_feedback.sns.requests.get", side_effect=fake_get) as get_mock:
         response = post_sns(client, payload)
 
     assert response.status_code == 403
@@ -588,7 +588,7 @@ def test_unsubscribe_confirmation_returns_200(client, rsa_keypair):
     )
 
     with patch(
-        "django_ses_feedback.sns.httpx.get", return_value=mock_httpx_response(cert_pem)
+        "django_ses_feedback.sns.requests.get", return_value=mock_http_response(cert_pem)
     ) as get_mock:
         response = post_sns(client, payload)
 
@@ -608,7 +608,7 @@ def test_duplicate_sns_message_id_is_idempotent_uses_cached_cert_and_does_not_re
     )
 
     with patch(
-        "django_ses_feedback.sns.httpx.get", return_value=mock_httpx_response(cert_pem)
+        "django_ses_feedback.sns.requests.get", return_value=mock_http_response(cert_pem)
     ) as get_mock:
         first = post_sns(client, payload)
         second = post_sns(client, payload)
@@ -641,8 +641,8 @@ def test_receiver_error_rolls_back_suppression_so_retry_succeeds(client, rsa_key
             message_id="sns-retry-msg",
         )
         with patch(
-            "django_ses_feedback.sns.httpx.get",
-            return_value=mock_httpx_response(cert_pem),
+            "django_ses_feedback.sns.requests.get",
+            return_value=mock_http_response(cert_pem),
         ):
             with pytest.raises(RuntimeError, match="transient db error"):
                 post_sns(client, payload)
@@ -678,7 +678,7 @@ def test_receiver_error_rolls_back_suppression_so_retry_succeeds(client, rsa_key
     ],
 )
 def test_malformed_requests_return_400_or_403_never_500(client, raw_body):
-    with patch("django_ses_feedback.sns.httpx.get") as get_mock:
+    with patch("django_ses_feedback.sns.requests.get") as get_mock:
         response = post_sns(client, raw_body)
 
     assert response.status_code in (400, 403)
@@ -693,7 +693,7 @@ def test_invalid_inner_ses_json_returns_400(client, rsa_keypair):
     )
 
     with patch(
-        "django_ses_feedback.sns.httpx.get", return_value=mock_httpx_response(cert_pem)
+        "django_ses_feedback.sns.requests.get", return_value=mock_http_response(cert_pem)
     ):
         response = post_sns(client, payload)
 
@@ -707,12 +707,36 @@ def test_cert_fetch_network_error_returns_503_so_sns_retries(client, rsa_keypair
     payload = make_notification(private_key, bounce_body(["reader@example.com"]))
 
     with patch(
-        "django_ses_feedback.sns.httpx.get", side_effect=httpx.ConnectTimeout("timed out")
+        "django_ses_feedback.sns.requests.get",
+        side_effect=requests.exceptions.ConnectTimeout("timed out"),
     ):
         response = post_sns(client, payload)
 
     assert response.status_code == 503
     assert not EmailSuppression.objects.exists()
+
+
+@pytest.mark.django_db
+def test_redirecting_cert_or_subscribe_url_is_rejected(client, rsa_keypair):
+    private_key, cert_pem = rsa_keypair
+    bounce_payload = make_notification(private_key, bounce_body(["reader@example.com"]))
+    with patch(
+        "django_ses_feedback.sns.requests.get",
+        return_value=mock_http_response(b"", status_code=302),
+    ):
+        assert post_sns(client, bounce_payload).status_code == 403
+
+    confirm_payload = make_confirmation(private_key, subscribe_url=SUBSCRIBE_URL)
+
+    def fake_get(url, **kwargs):
+        return (
+            mock_http_response(cert_pem)
+            if url == CERT_URL
+            else mock_http_response(b"", status_code=302)
+        )
+
+    with patch("django_ses_feedback.sns.requests.get", side_effect=fake_get):
+        assert post_sns(client, confirm_payload).status_code == 403
 
 
 @pytest.mark.django_db
@@ -731,15 +755,16 @@ def test_subscription_confirmation_error_classification_and_token_redaction(
     """Expired tokens fail fast (400); throttling and 5xx stay retryable (502) without leaking the token."""
     private_key, cert_pem = rsa_keypair
     payload = make_confirmation(private_key, subscribe_url=SUBSCRIBE_URL)
-    refused = httpx.Response(
-        aws_status, content=body, request=httpx.Request("GET", SUBSCRIBE_URL)
-    )
+    refused = requests.Response()
+    refused.status_code = aws_status
+    refused._content = body
+    refused.url = SUBSCRIBE_URL
 
     def fake_get(url, **kwargs):
-        return mock_httpx_response(cert_pem) if url == CERT_URL else refused
+        return mock_http_response(cert_pem) if url == CERT_URL else refused
 
     with caplog.at_level(logging.ERROR, logger="django_ses_feedback.views"):
-        with patch("django_ses_feedback.sns.httpx.get", side_effect=fake_get):
+        with patch("django_ses_feedback.sns.requests.get", side_effect=fake_get):
             response = post_sns(client, payload)
 
     assert response.status_code == expected
@@ -752,8 +777,8 @@ def test_unparseable_cert_is_rejected_as_forged(client, rsa_keypair):
     payload = make_notification(private_key, bounce_body(["reader@example.com"]))
 
     with patch(
-        "django_ses_feedback.sns.httpx.get",
-        return_value=mock_httpx_response(b"not a cert"),
+        "django_ses_feedback.sns.requests.get",
+        return_value=mock_http_response(b"not a cert"),
     ):
         response = post_sns(client, payload)
 
@@ -772,8 +797,8 @@ def test_expired_signing_certificate_is_rejected(client, rsa_keypair):
     payload = make_notification(private_key, bounce_body(["reader@example.com"]))
 
     with patch(
-        "django_ses_feedback.sns.httpx.get",
-        return_value=mock_httpx_response(expired_pem),
+        "django_ses_feedback.sns.requests.get",
+        return_value=mock_http_response(expired_pem),
     ):
         response = post_sns(client, payload)
 
@@ -802,8 +827,8 @@ def test_non_rsa_cert_is_rejected(client, rsa_keypair):
     payload = make_notification(private_key, bounce_body(["reader@example.com"]))
 
     with patch(
-        "django_ses_feedback.sns.httpx.get",
-        return_value=mock_httpx_response(ec_cert_pem),
+        "django_ses_feedback.sns.requests.get",
+        return_value=mock_http_response(ec_cert_pem),
     ):
         response = post_sns(client, payload)
 

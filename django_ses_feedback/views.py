@@ -2,7 +2,7 @@ import json
 import logging
 from urllib.parse import urlparse
 
-import httpx
+import requests
 from django.http import HttpResponse
 from django.utils.crypto import constant_time_compare
 from django.views.decorators.csrf import csrf_exempt
@@ -134,16 +134,19 @@ def ses_sns_notification_view(request, secret):
         except SNSVerificationError as exc:
             logger.warning("Rejected SNS SubscribeURL: %s", exc)
             return HttpResponse("Forbidden.", status=403)
-        except httpx.HTTPStatusError as exc:
-            retryable = _is_retryable_confirmation_error(exc.response)
+        except requests.exceptions.HTTPError as exc:
+            retryable = (
+                exc.response is None
+                or _is_retryable_confirmation_error(exc.response)
+            )
             status = 502 if retryable else 400
             logger.error(
                 "SNS confirmation via %s failed with HTTP %s",
                 host,
-                exc.response.status_code,
+                exc.response.status_code if exc.response is not None else "unknown",
             )
             return HttpResponse("Failed to confirm subscription.", status=status)
-        except httpx.HTTPError as exc:
+        except requests.exceptions.RequestException as exc:
             logger.error(
                 "Failed to confirm SNS subscription via %s (%s)",
                 host,
